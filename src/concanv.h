@@ -40,6 +40,11 @@
 #define ID_LEGROUTE 1000
 #define SECONDS_PER_DAY 86400
 
+// Physical-DPI based UI scale factor (1.0 at ~100 dpi, never below 1.0).
+// Used for hard-coded pixel sizes so they stay usable on high-dpi
+// phones/tablets as well as desktop screens.
+double APR_GetUIScale();
+
 // Class declarations
 class Routeman;
 
@@ -56,9 +61,9 @@ public:
       void SetColorScheme(PI_ColorScheme cs);
       void MouseEvent( wxMouseEvent& event );
       
-      wxBrush *m_pbackBrush;
-      wxBrush *m_proadBrush;
-      wxPen   *m_proadPen;
+      wxBrush m_backBrush;
+      wxBrush m_roadBrush;
+      wxPen   m_roadPen;
 
 DECLARE_EVENT_TABLE()
 

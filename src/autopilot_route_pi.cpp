@@ -25,8 +25,10 @@
  */
 
 #include <wx/wx.h>
-#include <wx/stdpaths.h>
 #include <wx/aui/aui.h>
+
+#include <iterator>
+#include <cstring>
 
 #include "pidc.h"
 
@@ -41,6 +43,21 @@
 
 #include "PreferencesDialog.h"
 #include "icons.h"
+
+// OpenCPN plugin messages are JSON; jsoncpp works in UTF-8. Convert
+// explicitly: the implicit wxString <-> std::string conversions use the
+// current locale (an ANSI code page on Windows) and garble non-ASCII
+// route / waypoint names. They are also disabled in wx 3.3 builds using
+// wxNO_UNSAFE_WXSTRING_CONV.
+static inline std::string ToUTF8(const wxString &s)
+{
+    return std::string(s.utf8_str());
+}
+
+static inline wxString FromUTF8(const std::string &s)
+{
+    return wxString::FromUTF8(s.c_str(), s.length());
+}
 
 double heading_resolve(double degrees, double offset=0)
 {
@@ -79,37 +96,54 @@ waypoint::waypoint(double lat, double lon, wxString n, wxString guid,
 autopilot_route_pi::autopilot_route_pi(void *ppimgr)
     : opencpn_plugin_118(ppimgr)
 {
-    // Create the PlugIn icons
-    initialize_images();
+    // Keep the constructor light: OpenCPN constructs every plugin at startup
+    // (enabled or not), and on Android a failure here takes the app down.
     m_ConsoleCanvas = NULL;
     m_PreferencesDialog = NULL;
-    m_avg_sog=0;
+    m_leftclick_tool_id = -1;
+    m_colorscheme = PI_GLOBAL_COLOR_SCHEME_DAY;
+    m_avg_sog = 0;
     m_declination = NAN;
-	
-// Create the PlugIn icons  -from shipdriver
-// loads png file for the listing panel icon
-    wxFileName fn;
-    auto path = GetPluginDataDir("autopilot_route_pi");
-    fn.SetPath(path);
-    fn.AppendDir("data");
-    fn.SetFullName("ap_route_panel.png");
+    m_bArrival = false;
+    m_bConfirmingAdvance = false;
+    m_current_bearing = 0;
+    m_current_xte = 0;
+    memset(&m_lastfix, 0, sizeof m_lastfix);
+    m_lastfix.Lat = m_lastfix.Lon = NAN;
+    m_lastfix.Cog = m_lastfix.Sog = NAN;
+    m_lastfix.Var = m_lastfix.Hdm = m_lastfix.Hdt = NAN;
 
-    path = fn.GetFullPath();
-
-    wxInitAllImageHandlers();
-
-    wxLogDebug(wxString("Using icon path: ") + path);
-    if (!wxImage::CanRead(path)) {
-        wxLogDebug("Initiating image handlers.");
+    // Only register image handlers if PNG is missing. Calling
+    // wxInitAllImageHandlers() again adds duplicate handlers.
+    if (!wxImage::FindHandler(wxBITMAP_TYPE_PNG))
         wxInitAllImageHandlers();
+
+    // Embedded fallback icon (always available)
+    initialize_images();
+
+    // Plugin manager panel icon, loaded from the installed data dir
+    wxFileName fn;
+    wxString path = GetPluginDataDir("autopilot_route_pi");
+    if (!path.IsEmpty()) {
+        fn.SetPath(path);
+        fn.AppendDir("data");
+        fn.SetFullName("ap_route_panel.png");
+        path = fn.GetFullPath();
+        if (wxFileExists(path)) {
+            wxImage panelIcon(path, wxBITMAP_TYPE_PNG);
+            if (panelIcon.IsOk())
+                m_panelBitmap = wxBitmap(panelIcon);
+        }
     }
-    wxImage panelIcon(path);
-    if (panelIcon.IsOk())
-        m_panelBitmap = wxBitmap(panelIcon);
-    else
-        wxLogWarning("Autopilot_Route panel icon has NOT been loaded");
-// End of from Shipdriver	
-	
+
+    // Never hand OpenCPN an invalid bitmap: wxQt (Android) crashes
+    // when the plugin manager scales it. Never use wxLogWarning here either,
+    // it can raise a modal message box during startup.
+    if (!m_panelBitmap.IsOk()) {
+        wxLogMessage("autopilot_route_pi: panel icon not found at %s, using built-in icon", path);
+        if (_img_autopilot_route && _img_autopilot_route->IsOk())
+            m_panelBitmap = *_img_autopilot_route;
+    }
 }
 
 //---------------------------------------------------------------------------------------------------------
@@ -164,43 +198,63 @@ int autopilot_route_pi::Init(void)
         sentences = sentences.AfterFirst(';');
     }
 
-    PlugInHandleAutopilotRoute(true);
-    m_Timer.Connect(wxEVT_TIMER, wxTimerEventHandler
-                    ( autopilot_route_pi::OnTimer ), NULL, this);
+    if (p.rate < 1) p.rate = 1;   // avoid divide by zero in m_Timer.Start()
 
+    PlugInHandleAutopilotRoute(true);
+    m_Timer.Bind(wxEVT_TIMER, &autopilot_route_pi::OnTimer, this);
+
+    // Only request the callbacks that are actually used. Unused AIS/NMEA
+    // sentence and cursor callbacks only add load (notably on Android).
     return (WANTS_OVERLAY_CALLBACK |
             WANTS_OPENGL_OVERLAY_CALLBACK |
-            WANTS_CURSOR_LATLON       |
-            WANTS_NMEA_SENTENCES      |
             WANTS_NMEA_EVENTS         |
-            WANTS_AIS_SENTENCES       |
             WANTS_PLUGIN_MESSAGING    |
             WANTS_PREFERENCES         |
             WANTS_CONFIG);
 }
 
 bool autopilot_route_pi::DeInit(void)
-{    
-    PlugInHandleAutopilotRoute(false);
-    delete m_PreferencesDialog;
+{
+    // Stop the timer first so OnTimer can never run against freed windows
+    m_Timer.Stop();
+    m_Timer.Unbind(wxEVT_TIMER, &autopilot_route_pi::OnTimer, this);
 
-    m_Timer.Disconnect(wxEVT_TIMER, wxTimerEventHandler( autopilot_route_pi::OnTimer ), NULL, this);
-    
-    RemovePlugInTool(m_leftclick_tool_id);
+    PlugInHandleAutopilotRoute(false);
+
+    if (m_PreferencesDialog) {
+        m_PreferencesDialog->Destroy();
+        m_PreferencesDialog = NULL;
+    }
+
+    // No toolbar tool is ever added; only remove one if it exists
+    if (m_leftclick_tool_id != -1) {
+        RemovePlugInTool(m_leftclick_tool_id);
+        m_leftclick_tool_id = -1;
+    }
 
     // save config
     wxFileConfig *pConf = GetOCPNConfigObject();
     pConf->SetPath ( _T( "/Settings/AutopilotRoute" ) );
 
     if(m_ConsoleCanvas) {
-        wxPoint p = GetFrameAuiManager()->GetPane(m_ConsoleCanvas).floating_pos;
-        pConf->Write("PosX", p.x);
-        pConf->Write("PosY", p.y);
-
-        GetFrameAuiManager()->DetachPane(m_ConsoleCanvas);
+        wxAuiManager *pauimgr = GetFrameAuiManager();
+        if (pauimgr) {
+            wxAuiPaneInfo &pane = pauimgr->GetPane(m_ConsoleCanvas);
+            if (pane.IsOk()) {
+                wxPoint p = pane.floating_pos;
+                pConf->Write("PosX", p.x);
+                pConf->Write("PosY", p.y);
+            }
+            pauimgr->DetachPane(m_ConsoleCanvas);
+            pauimgr->Update();
+        }
+        m_ConsoleCanvas->Destroy();
+        m_ConsoleCanvas = NULL;
     }
-    delete m_ConsoleCanvas;
-   
+    m_active_guid = "";
+    m_active_request_guid = "";
+    m_route.clear();
+
     preferences &p = prefs;
 
     // Mode
@@ -329,7 +383,11 @@ bool autopilot_route_pi::RenderOverlay(wxDC &dc, PlugIn_ViewPort *vp)
 
 bool autopilot_route_pi::RenderGLOverlay(wxGLContext *pcontext, PlugIn_ViewPort *vp)
 {
+    if (!vp)
+        return false;
     piDC odc;
+    // Required for GLES2 (Android): sets the shader projection for this viewport
+    odc.SetVP(vp);
     glEnable( GL_BLEND );
     Render(odc, *vp);
     glDisable( GL_BLEND );
@@ -338,13 +396,26 @@ bool autopilot_route_pi::RenderGLOverlay(wxGLContext *pcontext, PlugIn_ViewPort 
 
 void autopilot_route_pi::ShowConsoleCanvas()
 {
+    wxAuiManager *pauimgr = GetFrameAuiManager();
+    if (!pauimgr)
+        return;
+
     if( !m_ConsoleCanvas ) {
         wxFileConfig *pConf = GetOCPNConfigObject();
         pConf->SetPath ( _T( "/Settings/AutopilotRoute" ) );
         wxPoint pos(pConf->Read("PosX", 0L), pConf->Read("PosY", 50));
-        
+
         m_ConsoleCanvas = new ConsoleCanvas( GetOCPNCanvasWindow(), *this );
+        // Apply colors before the first paint event can happen
+        m_ConsoleCanvas->SetColorScheme(m_colorscheme);
         wxSize sz = m_ConsoleCanvas->GetSize();
+
+        // Keep a saved floating position on screen (screen size / rotation
+        // may have changed since it was saved)
+        wxSize ds = wxGetDisplaySize();
+        if (pos.x < 0 || pos.x > ds.x - sz.x / 2) pos.x = 0;
+        if (pos.y < 0 || pos.y > ds.y - sz.y / 2) pos.y = 50;
+
         wxAuiPaneInfo p = wxAuiPaneInfo().
             Name( "Console Canvas" ).
             Caption( "Console Canvas" ).
@@ -357,71 +428,44 @@ void autopilot_route_pi::ShowConsoleCanvas()
             BestSize(sz).
             FloatingSize(sz).
             FloatingPosition(pos).
-            Float().
             Gripper(false);
-        wxAuiManager *pauimgr = GetFrameAuiManager();
+#ifdef __OCPN__ANDROID__
+        // Floating AUI frames are unreliable on Android (wxQt): dock instead
+        p.Right().Floatable(false);
+#else
+        p.Float();
+#endif
         pauimgr->AddPane(m_ConsoleCanvas, p);
         pauimgr->Update();
-        SetColorScheme(m_colorscheme);
         m_ConsoleCanvas->Show();
     }
 
     m_ConsoleCanvas->ShowWithFreshFonts();
-    GetFrameAuiManager()->GetPane(m_ConsoleCanvas).Show(true);
-    GetFrameAuiManager()->Update();
-    wxSize sz = GetFrameAuiManager()->GetPane(m_ConsoleCanvas).floating_size;
+    wxAuiPaneInfo &pane = pauimgr->GetPane(m_ConsoleCanvas);
+    if (!pane.IsOk())
+        return;
+    pane.Show(true);
+    pauimgr->Update();
+#ifndef __OCPN__ANDROID__
+    wxSize sz = pane.floating_size;
     sz.y++; // horrible stupid hack to make things look right
-    GetFrameAuiManager()->GetPane(m_ConsoleCanvas).FloatingSize(sz);
-    GetFrameAuiManager()->Update();
-
+    pane.FloatingSize(sz);
+    pauimgr->Update();
+#endif
 }
 
 void autopilot_route_pi::ShowPreferences()
 {
     if( !m_PreferencesDialog ) {
         m_PreferencesDialog = new PreferencesDialog( GetOCPNCanvasWindow(), *this );
-        wxIcon icon;
-        icon.CopyFromBitmap(*_img_autopilot_route);
-        m_PreferencesDialog->SetIcon(icon);
+        if (_img_autopilot_route && _img_autopilot_route->IsOk()) {
+            wxIcon icon;
+            icon.CopyFromBitmap(*_img_autopilot_route);
+            m_PreferencesDialog->SetIcon(icon);
+        }
     }
 
     m_PreferencesDialog->Show();
-}
-
-wxString autopilot_route_pi::StandardPath()
-{
-    wxStandardPathsBase& std_path = wxStandardPathsBase::Get();
-    wxString s = wxFileName::GetPathSeparator();
-
-#if defined(__WXMSW__)
-    wxString stdPath  = std_path.GetConfigDir();
-#elif defined(__WXGTK__) || defined(__WXQT__)
-    wxString stdPath  = std_path.GetUserDataDir();
-#elif defined(__WXOSX__)
-    wxString stdPath  = (std_path.GetUserConfigDir() + s + _T("opencpn"));
-#endif
-
-    stdPath += s + _T("plugins");
-    if (!wxDirExists(stdPath))
-      wxMkdir(stdPath);
-
-    stdPath += s + _T("autopilot_route");
-
-#ifdef __WXOSX__
-    // Compatibility with pre-OCPN-4.2; move config dir to
-    // ~/Library/Preferences/opencpn if it exists
-    wxString oldPath = (std_path.GetUserConfigDir() + s + _T("plugins") + s + _T("weatherfax"));
-    if (wxDirExists(oldPath) && !wxDirExists(stdPath)) {
-	wxLogMessage("weatherfax_pi: moving config dir %s to %s", oldPath, stdPath);
-	wxRenameFile(oldPath, stdPath);
-    }
-#endif
-
-    if (!wxDirExists(stdPath))
-      wxMkdir(stdPath);
-
-    stdPath += s; // is this necessary?
-    return stdPath;
 }
 
 double autopilot_route_pi::Declination()
@@ -529,13 +573,18 @@ void autopilot_route_pi::OnTimer( wxTimerEvent & )
     Recompute();
 
     if(!m_active_guid.IsEmpty()) {
-        m_ConsoleCanvas->UpdateRouteData();
+        if (m_ConsoleCanvas)
+            m_ConsoleCanvas->UpdateRouteData();
         SendNMEA();
     }
 }
 
 void autopilot_route_pi::Recompute()
 {
+    // every mode dereferences route points; never run on an empty route
+    if(m_route.size() < 2)
+        return;
+
     if(prefs.mode == "Standard XTE") ComputeXTE(); else
     if(prefs.mode == "Waypoint Bearing") ComputeWaypointBearing(); else
     if(prefs.mode == "Route Position Bearing") ComputeRoutePositionBearing(); else
@@ -544,10 +593,7 @@ void autopilot_route_pi::Recompute()
 
 void autopilot_route_pi::SetCursorLatLon(double lat, double lon)
 {
-    wxPoint pos = wxGetMouseState().GetPosition();
-    if(pos == m_cursor_position)
-        return;
-    m_cursor_position = pos;
+    // not requested (WANTS_CURSOR_LATLON is off)
 }
 
 void autopilot_route_pi::SetNMEASentence(wxString &sentence)
@@ -565,10 +611,11 @@ void autopilot_route_pi::SetPositionFixEx(PlugIn_Position_Fix_Ex &pfix)
 static bool ParseMessage(wxString &message_body, Json::Value &root)
 {
     Json::Reader reader;
-    if(reader.parse( std::string(message_body), root ))
+    if(reader.parse( ToUTF8(message_body), root ))
         return true;
-    
-    wxLogMessage(wxString("autopilot_route_pi: Error parsing JSON message: ") + reader.getFormattedErrorMessages() );
+
+    wxLogMessage("autopilot_route_pi: Error parsing JSON message: %s",
+                 FromUTF8(reader.getFormattedErrorMessages()));
     return false;
 }
 
@@ -585,17 +632,22 @@ void autopilot_route_pi::SetPluginMessage(wxString &message_id, wxString &messag
     } else if(message_id == wxS("AIS")) {
     } else if(message_id == _T("WMM_VARIATION_BOAT")) {
         if(ParseMessage( message_body, root )) {
-            wxString(root["Decl"].asString()).ToDouble(&m_declination);
+            if (root["Decl"].isNumeric())
+                m_declination = root["Decl"].asDouble();
+            else if (!FromUTF8(root["Decl"].asString()).ToCDouble(&m_declination))
+                m_declination = NAN;
             m_declinationTime = wxDateTime::Now();
         }
     } else if(message_id == "OCPN_RTE_ACTIVATED") {
         if(ParseMessage( message_body, root )) {
             // when route is activated, request the route
-            RequestRoute(root["GUID"].asString());
+            RequestRoute(FromUTF8(root["GUID"].asString()));
             ShowConsoleCanvas();
         }
     } else if(message_id == "OCPN_WPT_ACTIVATED") {
-        wxString guid = root["GUID"].asString();
+        if(!ParseMessage( message_body, root ))
+            return;
+        wxString guid = FromUTF8(root["GUID"].asString());
         m_last_wpt_activated_guid = guid;
         //ShowConsoleCanvas();
     } else if(message_id == "OCPN_WPT_ARRIVED") {
@@ -603,10 +655,15 @@ void autopilot_route_pi::SetPluginMessage(wxString &message_id, wxString &messag
         m_Timer.Stop();
         m_active_guid = "";
         m_active_request_guid = "";
-        if( m_ConsoleCanvas ) {
-            GetFrameAuiManager()->GetPane(m_ConsoleCanvas).Float();
-            GetFrameAuiManager()->GetPane(m_ConsoleCanvas).Show(false);
-            GetFrameAuiManager()->Update();
+        if( m_ConsoleCanvas && GetFrameAuiManager() ) {
+            wxAuiPaneInfo &pane = GetFrameAuiManager()->GetPane(m_ConsoleCanvas);
+            if (pane.IsOk()) {
+#ifndef __OCPN__ANDROID__
+                pane.Float();
+#endif
+                pane.Show(false);
+                GetFrameAuiManager()->Update();
+            }
         }
     } else if(message_id == "OCPN_ROUTE_RESPONSE") {
         if(!ParseMessage( message_body, root ))
@@ -615,7 +672,7 @@ void autopilot_route_pi::SetPluginMessage(wxString &message_id, wxString &messag
         if(root["error"].asBool())
             return;
         
-        wxString guid = root["GUID"].asString();
+        wxString guid = FromUTF8(root["GUID"].asString());
         if(guid != m_active_request_guid)
             return;
         
@@ -635,7 +692,8 @@ void autopilot_route_pi::SetPluginMessage(wxString &message_id, wxString &messag
             double lat = w[i]["lat"].asDouble(), lon = w[i]["lon"].asDouble();
             double brg;
             DistanceBearing(lat0, lon0, lat, lon, &brg, 0);
-            waypoint wp(lat, lon, w[i]["Name"].asString(), w[i]["GUID"].asString(),
+            waypoint wp(lat, lon, FromUTF8(w[i]["Name"].asString()),
+                        FromUTF8(w[i]["GUID"].asString()),
                         w[i]["ArrivalRadius"].asDouble(), brg);
             
             // set arrival bearing to current course for first waypoint
@@ -645,7 +703,10 @@ void autopilot_route_pi::SetPluginMessage(wxString &message_id, wxString &messag
             lat0 = lat, lon0 = lon;
         }
 
-        ap_route_iterator it = m_route.begin(), closest;
+        // Without a valid position fix (common at startup, esp. on Android)
+        // distances are NaN and no closest segment is found; default to the
+        // first segment instead of using an uninitialized iterator.
+        ap_route_iterator it = m_route.begin(), closest = std::next(m_route.begin());
         wp boat(m_lastfix.Lat, m_lastfix.Lon);
         wp p0 = *it;
         double mindist = INFINITY;
@@ -690,7 +751,7 @@ void autopilot_route_pi::SetPluginMessage(wxString &message_id, wxString &messag
        
 //        m_current_wp.GUID = "";
         Recompute();
-        m_Timer.Start(1000/prefs.rate);
+        m_Timer.Start(1000/wxMax(1, prefs.rate));
     }
 }
 
@@ -757,9 +818,9 @@ void autopilot_route_pi::RequestRoute(wxString guid)
 {
     Json::FastWriter w;
     Json::Value v;
-    v["GUID"] = std::string(guid);
+    v["GUID"] = ToUTF8(guid);
     m_active_request_guid = guid;
-    SendPluginMessage("OCPN_ROUTE_REQUEST", w.write(v));
+    SendPluginMessage("OCPN_ROUTE_REQUEST", FromUTF8(w.write(v)));
 }
 
 bool autopilot_route_pi::AdvanceWaypoint()
@@ -774,9 +835,19 @@ bool autopilot_route_pi::AdvanceWaypoint()
             break;
         }
         if(prefs.confirm_bearing_change) {
+            // The timer keeps firing while a modal dialog runs its event
+            // loop: without this guard every tick opens another dialog.
+            if(m_bConfirmingAdvance)
+                return true;
+            m_bConfirmingAdvance = true;
+            m_Timer.Stop();
             wxMessageDialog mdlg(GetOCPNCanvasWindow(), _("Advance Waypoint?"),
-                                 _("Autopilot Route"), wxYES | wxNO);
-            if(mdlg.ShowModal() == wxID_NO)
+                                 _("Autopilot Route"), wxYES_NO | wxICON_QUESTION);
+            int answer = mdlg.ShowModal();
+            m_bConfirmingAdvance = false;
+            if(!m_active_guid.IsEmpty())
+                m_Timer.Start(1000/wxMax(1, prefs.rate));
+            if(answer == wxID_NO)
                 break;
         }
 
@@ -823,8 +894,8 @@ void autopilot_route_pi::UpdateWaypoint()
     if(m_last_wpt_activated_guid != m_current_wp.GUID) {
         Json::FastWriter w;
         Json::Value v;
-        v["GUID"] = std::string(m_last_wpt_activated_guid);
-        SendPluginMessage("OCPN_WPT_ACTIVATED", w.write(v));
+        v["GUID"] = ToUTF8(m_last_wpt_activated_guid);
+        SendPluginMessage("OCPN_WPT_ACTIVATED", FromUTF8(w.write(v)));
     }
 }
 

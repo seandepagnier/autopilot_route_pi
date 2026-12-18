@@ -115,8 +115,6 @@ public:
     void ShowConsoleCanvas();
     void ShowPreferences();
 
-    static wxString StandardPath();
-
     PlugIn_Position_Fix_Ex &LastFix() { return m_lastfix; }
     double Declination();
 
@@ -229,6 +227,7 @@ private:
     wxString m_last_wp_name, m_last_wpt_activated_guid;
 
     bool m_bArrival;
+    bool m_bConfirmingAdvance;   // "Advance Waypoint?" dialog is open
 
     double m_current_bearing, m_current_xte;
 

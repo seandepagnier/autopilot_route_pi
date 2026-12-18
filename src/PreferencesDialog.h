@@ -27,18 +27,42 @@
 #include "autopilot_route_pi.h"
 #include "AutopilotRouteUI.h"
 
+// Android (wxQt) top-level windows have no native frame: no title bar to drag
+// and no close box. Draw our own there. Define APR_CUSTOM_TITLEBAR on other
+// platforms only to test it.
+#if defined(__OCPN__ANDROID__) && !defined(APR_CUSTOM_TITLEBAR)
+#define APR_CUSTOM_TITLEBAR
+#endif
+
 class PreferencesDialog : public PreferencesDialogBase
 {
 public:
-    PreferencesDialog(wxWindow *parent, autopilot_route_pi &pi )
-        : PreferencesDialogBase(parent), m_pi(pi) {}
+    PreferencesDialog(wxWindow *parent, autopilot_route_pi &pi );
 
     bool Show( bool show = true );
+    int ShowModal();
 private:
     void OnMode( wxChoicebookEvent& event );
     void OnInformation( wxCommandEvent& event );
     void OnCancel( wxCommandEvent& event );
     void OnOk( wxCommandEvent& event );
+
+    void FitToScreen();
+    void LoadPreferences();
+    void CloseDialog();
+
+#ifdef APR_CUSTOM_TITLEBAR
+    void AddTitleBar();
+    void OnTitleLeftDown( wxMouseEvent& event );
+    void OnTitleLeftUp( wxMouseEvent& event );
+    void OnTitleMotion( wxMouseEvent& event );
+    void OnTitleCaptureLost( wxMouseCaptureLostEvent& event );
+    void OnCloseButton( wxCommandEvent& event );
+
+    wxPanel *m_titleBar = nullptr;
+    wxPoint m_dragOffset;   // pointer position relative to the dialog origin
+    bool m_dragging = false;
+#endif
 
     autopilot_route_pi &m_pi;
 };

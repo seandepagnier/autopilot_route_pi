@@ -35,15 +35,39 @@
 #endif //precompiled headers
 
 #include <wx/aui/aui.h>
+#include <wx/dcbuffer.h>
 
 #include <stdlib.h>
 #include <math.h>
 #include <time.h>
 #include "wx/datetime.h"
+#include <cmath>
+#include <wx/math.h>
 
 #include "concanv.h"
 #include "georef.h"
 
+
+double APR_GetUIScale()
+{
+    static double scale = 0;
+    if (scale > 0)
+        return scale;
+    scale = 1.0;
+    double mm = PlugInGetDisplaySizeMM();          // physical width in mm
+    int px = wxGetDisplaySize().x;                 // width in pixels
+    if (mm > 10 && px > 0) {
+        double ppmm = px / mm;                     // ~3.94 px/mm at 100 dpi
+        scale = wxMax(1.0, ppmm / 3.94);
+    }
+    // OpenCPN's GUI scale (user setting; on Android it already includes a
+    // dpi component) - take the larger one so it is never applied twice
+    double user = GetOCPNGUIToolScaleFactor_PlugIn();
+    if (user > 0.5 && user < 6.0)
+        scale = wxMax(scale, user);
+    scale = wxMin(scale, 6.0);
+    return scale;
+}
 
 enum eMenuItems {
     ID_DEACTIVATE,
@@ -68,7 +92,7 @@ END_EVENT_TABLE()
 // Define a constructor for my canvas
 ConsoleCanvas::ConsoleCanvas( wxWindow *frame, autopilot_route_pi &pi )
 :         wxWindow( frame, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_NONE,
-                    _T("Dashboard") ), m_pi(pi)
+                    wxS("AutopilotRouteConsole") ), m_pi(pi)
 {
     page = 0;
     pbackBrush = NULL;
@@ -85,41 +109,41 @@ ConsoleCanvas::ConsoleCanvas( wxWindow *frame, autopilot_route_pi &pi )
 
     m_pitemBoxSizerLeg = new wxBoxSizer( wxVERTICAL );
 
-    pXTE = new AnnunText( this, -1, _("Console Legend"), _("Console Value") );
+    pXTE = new AnnunText( this, -1, wxS("Console Legend"), wxS("Console Value") );
     pXTE->SetALabel( _T("XTE") );
     m_pitemBoxSizerLeg->Add( pXTE, 1, wxALIGN_LEFT | wxALL, 2 );
 
-    pBRG = new AnnunText( this, -1, _("Console Legend"), _("Console Value") );
+    pBRG = new AnnunText( this, -1, wxS("Console Legend"), wxS("Console Value") );
     pBRG->SetALabel( _T("BRG") );
     m_pitemBoxSizerLeg->Add( pBRG, 1, wxALIGN_LEFT | wxALL, 2 );
 
-    pRNG = new AnnunText( this, -1, _("Console Legend"), _("Console Value") );
+    pRNG = new AnnunText( this, -1, wxS("Console Legend"), wxS("Console Value") );
     pRNG->SetALabel( _T("RNG") );
     m_pitemBoxSizerLeg->Add( pRNG, 1, wxALIGN_LEFT | wxALL, 2 );
 
-    pTRNG = new AnnunText( this, -1, _("Console Legend"), _("Console Value") );
+    pTRNG = new AnnunText( this, -1, wxS("Console Legend"), wxS("Console Value") );
     pTRNG->SetALabel( _T("Route RNG") );
     m_pitemBoxSizerLeg->Add( pTRNG, 1, wxALIGN_LEFT | wxALL, 2 );
 
-    pVMG = new AnnunText( this, -1, _("Console Legend"), _("Console Value") );
+    pVMG = new AnnunText( this, -1, wxS("Console Legend"), wxS("Console Value") );
     pVMG->SetALabel( _T("VMG") );
     m_pitemBoxSizerLeg->Add( pVMG, 1, wxALIGN_LEFT | wxALL, 2 );
 
-    pETA = new AnnunText( this, -1, _("Console Legend"), _("Console Value") );
+    pETA = new AnnunText( this, -1, wxS("Console Legend"), wxS("Console Value") );
     pETA->SetALabel( _T("Route ETA") );
     m_pitemBoxSizerLeg->Add( pETA, 1, wxALIGN_LEFT | wxALL, 2 );
 
-    pTTTG = new AnnunText( this, -1, _("Console Legend"), _("Console Value") );
+    pTTTG = new AnnunText( this, -1, wxS("Console Legend"), wxS("Console Value") );
     pTTTG->SetALabel( _T("Route TTG") );
     m_pitemBoxSizerLeg->Add( pTTTG, 1, wxALIGN_LEFT | wxALL, 2 );
 
-    pTTG = new AnnunText( this, -1, _("Console Legend"), _("Console Value") );
+    pTTG = new AnnunText( this, -1, wxS("Console Legend"), wxS("Console Value") );
     pTTG->SetALabel( _T("TTG") );
     m_pitemBoxSizerLeg->Add( pTTG, 1, wxALIGN_LEFT | wxALL, 2 );
 
     //    Create CDI Display Window
     pCDI = new CDI( this, -1, wxSIMPLE_BORDER, _T("CDI") );
-    m_pitemBoxSizerLeg->AddSpacer( 5 );
+    m_pitemBoxSizerLeg->AddSpacer( (int)(5 * APR_GetUIScale()) );
     m_pitemBoxSizerLeg->Add( pCDI, 0, wxALL | wxEXPAND, 2 );
 
     // Deactivate button
@@ -148,7 +172,7 @@ ConsoleCanvas::~ConsoleCanvas()
     wxPoint p = GetPosition();
     pConf->Write ( _T ( "ConsolePosX" ), p.x );
     pConf->Write ( _T ( "ConsolePosY" ), p.y );
-    delete pCDI;
+    // child windows (including pCDI) are destroyed by wxWidgets
 }
     
 void ConsoleCanvas::SetColorScheme( PI_ColorScheme cs )
@@ -203,17 +227,20 @@ void ConsoleCanvas::OnShow( wxShowEvent& event )
 }
 
 void ConsoleCanvas::OnContextMenu( wxContextMenuEvent& event ) {
-    wxMenu* contextMenu = new wxMenu();
+    wxMenu menu;
+    wxMenu* contextMenu = &menu;
     wxMenuItem* btnDeactivate = new wxMenuItem(contextMenu, ID_DEACTIVATE, _("Deactivate"), _T("") );
     wxMenuItem* btnPreferences = new wxMenuItem(contextMenu, ID_PREFERENCES, _("Preferences"), _T("") );
     wxMenuItem* btnUndock = new wxMenuItem(contextMenu, ID_UNDOCK, _("Undock"), _T("") );
     contextMenu->Append( btnDeactivate );
     contextMenu->Append( btnPreferences );
+#ifndef __OCPN__ANDROID__
     contextMenu->Append( btnUndock );
+#else
+    delete btnUndock;   // floating panes are not used on Android
+#endif
 
     PopupMenu( contextMenu );
-
-    delete contextMenu;
 }
 
 void ConsoleCanvas::OnContextMenuSelection( wxCommandEvent& event ) {
@@ -224,10 +251,14 @@ void ConsoleCanvas::OnContextMenuSelection( wxCommandEvent& event ) {
         case ID_PREFERENCES:
             m_pi.ShowPreferences();
             break;
-        case ID_UNDOCK:
-            GetFrameAuiManager()->GetPane(this).Float();
-            GetFrameAuiManager()->Update();
+        case ID_UNDOCK: {
+            wxAuiManager *mgr = GetFrameAuiManager();
+            if (mgr && mgr->GetPane(this).IsOk()) {
+                mgr->GetPane(this).Float();
+                mgr->Update();
+            }
             break;
+        }
     }
 }
 
@@ -240,7 +271,7 @@ void ConsoleCanvas::UpdateRouteData()
     
     wxString cogstr;
 //            if( g_bShowTrue )
-    cogstr << wxString::Format( wxString("%6.0f", wxConvUTF8 ), brg );
+    cogstr << wxString::Format( "%6.0f", brg );
 //            if( g_bShowMag )
 //                cogstr << wxString::Format( wxString("%6.0f(M)", wxConvUTF8 ), gFrame->GetMag( dcog ) );
     pBRG->SetAValue( cogstr );
@@ -376,11 +407,14 @@ void ConsoleCanvas::ShowWithFreshFonts( void )
     UpdateFonts();
     Show();
 
+    wxAuiManager *mgr = GetFrameAuiManager();
+    if (!mgr || !mgr->GetPane(this).IsOk())
+        return;
     wxSize sz = GetSize();
-    sz.y += 16; // hack for lack of better way to determine tilebar
-    GetFrameAuiManager()->GetPane(this).
-        FloatingSize(sz);
-    GetFrameAuiManager()->Update();
+    sz.y += (int)(16 * APR_GetUIScale()); // hack for lack of better way to determine titlebar
+    mgr->GetPane(this).FloatingSize(sz);
+    mgr->GetPane(this).BestSize(GetSize());
+    mgr->Update();
 }
 
 void ConsoleCanvas::UpdateFonts( void )
@@ -416,11 +450,12 @@ AnnunText::AnnunText( wxWindow *parent, wxWindowID id, const wxString& LegendEle
     m_label = _T("Label");
     m_value = _T("-----");
 
-    m_labelFont = wxFont(14, wxDEFAULT, wxNORMAL, wxNORMAL);
-    m_valueFont = wxFont(24, wxDEFAULT, wxNORMAL, wxNORMAL);
-
     m_LegendTextElement = LegendElement;
     m_ValueTextElement = ValueElement;
+
+    SetBackgroundStyle( wxBG_STYLE_PAINT );   // all drawing done in OnPaint
+    m_backBrush = *wxBLACK_BRUSH;
+    m_default_text_color = *wxWHITE;
 
     RefreshFonts();
 }
@@ -431,13 +466,17 @@ AnnunText::~AnnunText()
 void AnnunText::MouseEvent( wxMouseEvent& event )
 {
     if( event.RightDown() ) {
+#ifdef __OCPN__ANDROID__
         wxContextMenuEvent cevt;
         cevt.SetPosition( event.GetPosition());
-        
+
         ConsoleCanvas *ccp = dynamic_cast<ConsoleCanvas*>(GetParent());
         if(ccp)
             ccp->OnContextMenu( cevt );
-        
+#else
+        // desktop: the native context menu event reaches ConsoleCanvas
+        event.Skip();
+#endif
     }
     else if( event.LeftDown() ) {
         ConsoleCanvas *ccp = dynamic_cast<ConsoleCanvas*>(GetParent());
@@ -458,8 +497,10 @@ void AnnunText::CalculateMinSize( void )
     int wv = 50;
     int hv = 20;
 
-    GetTextExtent( _T("1234"), &wl, &hl, NULL, NULL, &m_labelFont );
-    GetTextExtent( _T("123.456"), &wv, &hv, NULL, NULL, &m_valueFont );
+    if (m_labelFont.IsOk())
+        GetTextExtent( _T("1234"), &wl, &hl, NULL, NULL, &m_labelFont );
+    if (m_valueFont.IsOk())
+        GetTextExtent( _T("123.456"), &wv, &hv, NULL, NULL, &m_valueFont );
 
     wxSize min;
     min.x = wl + wv;
@@ -484,11 +525,22 @@ void AnnunText::SetColorScheme( PI_ColorScheme cs )
 
 void AnnunText::RefreshFonts()
 {
-//    m_plabelFont = FontMgr::Get().GetFont( m_LegendTextElement );
-//    m_pvalueFont = FontMgr::Get().GetFont( m_ValueTextElement );
+    // Use OpenCPN's font manager: honours the user's font settings and
+    // OpenCPN's dpi / Android scaling. The element names are OpenCPN's own
+    // ("Console Legend" / "Console Value"), so look them up untranslated in
+    // OpenCPN's catalog, not the plugin's.
+    wxFont *f = GetOCPNScaledFont_PlugIn(wxGetTranslation(m_LegendTextElement), 0);
+    if (f && f->IsOk())
+        m_labelFont = *f;
+    else
+        m_labelFont = wxFont(wxFontInfo(wxRound(10 * APR_GetUIScale())));
 
-//    m_legend_color = FontMgr::Get().GetFontColor( _("Console Legend") );
-//    m_val_color = FontMgr::Get().GetFontColor( _("Console Value") );
+    f = GetOCPNScaledFont_PlugIn(wxGetTranslation(m_ValueTextElement), 0);
+    if (f && f->IsOk())
+        m_valueFont = *f;
+    else
+        m_valueFont = wxFont(wxFontInfo(wxRound(18 * APR_GetUIScale())));
+
     m_legend_color = *wxWHITE;
     m_val_color = *wxWHITE;
     
@@ -500,13 +552,13 @@ void AnnunText::RefreshFonts()
     
         wxColour legend_color = m_legend_color;
         if( (abs(legend_color.Red() - back_color.Red()) < 5) &&
-                (abs(legend_color.Green() - back_color.Blue()) < 5) &&
+                (abs(legend_color.Green() - back_color.Green()) < 5) &&
                 (abs(legend_color.Blue() - back_color.Blue()) < 5))
             m_legend_color = m_default_text_color;
             
         wxColour value_color = m_val_color;
         if( (abs(value_color.Red() - back_color.Red()) < 5) &&
-            (abs(value_color.Green() - back_color.Blue()) < 5) &&
+            (abs(value_color.Green() - back_color.Green()) < 5) &&
             (abs(value_color.Blue() - back_color.Blue()) < 5))
             m_val_color = m_default_text_color;
             
@@ -535,39 +587,29 @@ void AnnunText::SetAValue( const wxString &v )
 
 void AnnunText::OnPaint( wxPaintEvent& event )
 {
+    // wxAutoBufferedPaintDC double-buffers only where the platform does not
+    // already (MSW); GTK, macOS and Qt (Android) draw directly. Requires
+    // wxBG_STYLE_PAINT, set in the constructor.
+    wxAutoBufferedPaintDC dc( this );
+
     int sx, sy;
     GetClientSize( &sx, &sy );
+    if( sx <= 0 || sy <= 0 )
+        return;
 
-    //    Do the drawing on an off-screen memory DC, and blit into place
-    //    to avoid objectionable flashing
-    wxMemoryDC mdc;
+    dc.SetBackground( m_backBrush );
+    dc.Clear();
 
-    wxBitmap m_bitmap( sx, sy, -1 );
-    mdc.SelectObject( m_bitmap );
-    mdc.SetBackground( m_backBrush );
-    mdc.Clear();
+    dc.SetFont( m_labelFont );
+    dc.SetTextForeground( m_legend_color );
+    dc.DrawText( m_label, (int)(5 * APR_GetUIScale()), 2 );
 
-//    if( style->consoleTextBackground.IsOk() ) mdc.DrawBitmap( style->consoleTextBackground, 0, 0 );
-
-    mdc.SetTextForeground( m_default_text_color );
-
-    mdc.SetFont( m_labelFont );
-    mdc.SetTextForeground( m_legend_color );
-    mdc.DrawText( m_label, 5, 2 );
-
-    mdc.SetFont( m_valueFont );
-    mdc.SetTextForeground( m_val_color );
+    dc.SetFont( m_valueFont );
+    dc.SetTextForeground( m_val_color );
 
     int w, h;
-    mdc.GetTextExtent( m_value, &w, &h );
-    int cw, ch;
-    mdc.GetSize( &cw, &ch );
-
-    mdc.DrawText( m_value, cw - w - 2, ch - h - 2 );
-
-    wxPaintDC dc( this );
-    dc.Blit( 0, 0, sx, sy, &mdc, 0, 0 );
-    
+    dc.GetTextExtent( m_value, &w, &h );
+    dc.DrawText( m_value, sx - w - 2, sy - h - 2 );
 }
 //------------------------------------------------------------------------------
 //    CDI Implementation
@@ -581,7 +623,12 @@ CDI::CDI( wxWindow *parent, wxWindowID id, long style, const wxString& name ) :
         wxWindow( parent, id, wxDefaultPosition, wxDefaultSize, style, name )
 
 {
-    SetMinSize( wxSize( 10, 150 ) );
+    // safe defaults so a paint before SetColorScheme() cannot crash
+    SetBackgroundStyle( wxBG_STYLE_PAINT );   // all drawing done in OnPaint
+    m_backBrush = *wxBLACK_BRUSH;
+    m_roadBrush = *wxLIGHT_GREY_BRUSH;
+    m_roadPen = *wxBLACK_PEN;
+    SetMinSize( wxSize( 10, (int)(150 * APR_GetUIScale()) ) );
 }
 
 void CDI::MouseEvent( wxMouseEvent& event )
@@ -596,8 +643,9 @@ void CDI::MouseEvent( wxMouseEvent& event )
         ConsoleCanvas *ccp = dynamic_cast<ConsoleCanvas*>(GetParent());
         if(ccp)
             ccp->OnContextMenu( cevt );
-        
-#endif    
+#else
+        event.Skip();   // desktop: native context menu event reaches ConsoleCanvas
+#endif
     }
     else if( event.LeftDown() ) {
         ConsoleCanvas *ccp = dynamic_cast<ConsoleCanvas*>(GetParent());
@@ -611,37 +659,37 @@ void CDI::MouseEvent( wxMouseEvent& event )
 void CDI::SetColorScheme( PI_ColorScheme cs )
 {
     wxColour c;
-    GetGlobalColor( _T("DILG2"), &c );
-    m_pbackBrush = wxTheBrushList->FindOrCreateBrush( c, wxBRUSHSTYLE_SOLID );
-    GetGlobalColor( _T("DILG1"), &c );
-    m_proadBrush = wxTheBrushList->FindOrCreateBrush( c, wxBRUSHSTYLE_SOLID );
-    GetGlobalColor( _T("CHBLK"), &c );
-    m_proadPen = wxThePenList->FindOrCreatePen( c, 1, wxPENSTYLE_SOLID );
+    if( GetGlobalColor( _T("DILG2"), &c ) && c.IsOk() )
+        m_backBrush = wxBrush( c, wxBRUSHSTYLE_SOLID );
+    if( GetGlobalColor( _T("DILG1"), &c ) && c.IsOk() )
+        m_roadBrush = wxBrush( c, wxBRUSHSTYLE_SOLID );
+    if( GetGlobalColor( _T("CHBLK"), &c ) && c.IsOk() )
+        m_roadPen = wxPen( c, wxMax(1, (int)APR_GetUIScale()), wxPENSTYLE_SOLID );
 }
 
 void CDI::OnPaint( wxPaintEvent& event )
 {
+    wxAutoBufferedPaintDC mdc( this );   // see AnnunText::OnPaint
+
     int sx, sy;
     GetClientSize( &sx, &sy );
+    if( sx <= 0 || sy <= 0 )
+        return;
 
-    //    Do the drawing on an off-screen memory DC, and blit into place
-    //    to avoid objectionable flashing
-    wxMemoryDC mdc;
-
-    wxBitmap m_bitmap( sx, sy, -1 );
-    mdc.SelectObject( m_bitmap );
-    mdc.SetBackground( *m_pbackBrush );
+    mdc.SetBackground( m_backBrush );
     mdc.Clear();
 
+    const double s = APR_GetUIScale();
     int xp = sx / 2;
     int yp = sy * 9 / 10;
 
     int path_length = sy * 3;
-    int pix_per_xte = 120;
+    int pix_per_xte = (int)(120 * s);
 
     double sog, cog, brg, xte;
     ConsoleCanvas *ccp = dynamic_cast<ConsoleCanvas*>(GetParent());
-    if(ccp->m_pi.GetConsoleInfo(sog, cog, brg, xte, 0, 0)) {
+    if(ccp && ccp->m_pi.GetConsoleInfo(sog, cog, brg, xte, 0, 0) &&
+       !isnan(brg) && !isnan(cog) && !isnan(xte)) {
         double angle = 90 - ( brg - cog );
 
         double dy = path_length * sin( angle * M_PI / 180. );
@@ -660,8 +708,8 @@ void CDI::OnPaint( wxPaintEvent& event )
 
         wxPoint road[4];
 
-        int road_top_width = 10;
-        int road_bot_width = 40;
+        int road_top_width = (int)(10 * s);
+        int road_bot_width = (int)(40 * s);
 
         road[0].x = xc1 - (int) ( road_bot_width * cos( ( 90 - angle ) * M_PI / 180. ) );
         road[0].y = yc1 - (int) ( road_bot_width * sin( ( 90 - angle ) * M_PI / 180. ) );
@@ -675,18 +723,15 @@ void CDI::OnPaint( wxPaintEvent& event )
         road[3].x = xc1 + (int) ( road_bot_width * cos( ( 90 - angle ) * M_PI / 180. ) );
         road[3].y = yc1 + (int) ( road_bot_width * sin( ( 90 - angle ) * M_PI / 180. ) );
 
-        mdc.SetBrush( *m_proadBrush );
-        mdc.SetPen( *m_proadPen );
+        mdc.SetBrush( m_roadBrush );
+        mdc.SetPen( m_roadPen );
         mdc.DrawPolygon( 4, road, 0, 0, wxODDEVEN_RULE );
 
 ///        mdc.DrawLine( xc1, yc1, xc2, yc2 );
 
         mdc.DrawLine( 0, yp, sx, yp );
-        mdc.DrawCircle( xp, yp, 6 );
-        mdc.DrawLine( xp, yp + 5, xp, yp - 5 );
+        mdc.DrawCircle( xp, yp, (int)(6 * s) );
+        mdc.DrawLine( xp, yp + (int)(5 * s), xp, yp - (int)(5 * s) );
     }
-
-    wxPaintDC dc( this );
-    dc.Blit( 0, 0, sx, sy, &mdc, 0, 0 );
 }
 
