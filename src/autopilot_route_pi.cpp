@@ -203,9 +203,37 @@ int autopilot_route_pi::Init(void)
     PlugInHandleAutopilotRoute(true);
     m_Timer.Bind(wxEVT_TIMER, &autopilot_route_pi::OnTimer, this);
 
+    // Toolbar button: opens the preferences dialog. Use the SVG icons from
+    // the installed data dir, and fall back to the embedded bitmap.
+    wxString shareLocn = GetPluginDataDir("autopilot_route_pi");
+    wxString svgNormal, svgToggled;
+    if (!shareLocn.IsEmpty()) {
+        wxFileName fn;
+        fn.SetPath(shareLocn);
+        fn.AppendDir("data");
+        fn.SetFullName("ap_route.svg");
+        svgNormal = fn.GetFullPath();
+        fn.SetFullName("ap_route_toggled.svg");
+        svgToggled = fn.GetFullPath();
+    }
+    if (!svgNormal.IsEmpty() && wxFileExists(svgNormal)) {
+        if (!wxFileExists(svgToggled))
+            svgToggled = svgNormal;
+        m_leftclick_tool_id = InsertPlugInToolSVG(
+            _("Autopilot Route"), svgNormal, svgNormal, svgToggled,
+            wxITEM_NORMAL, _("Autopilot Route"), "", NULL, -1, 0, this);
+    } else if (_img_autopilot_route && _img_autopilot_route->IsOk()) {
+        wxLogMessage("autopilot_route_pi: toolbar SVG not found at %s, using built-in icon", svgNormal);
+        m_leftclick_tool_id = InsertPlugInTool(
+            "", _img_autopilot_route, _img_autopilot_route,
+            wxITEM_NORMAL, _("Autopilot Route"), "", NULL, -1, 0, this);
+    }
+
     // Only request the callbacks that are actually used. Unused AIS/NMEA
     // sentence and cursor callbacks only add load (notably on Android).
     return (WANTS_OVERLAY_CALLBACK |
+            WANTS_TOOLBAR_CALLBACK    |
+            INSTALLS_TOOLBAR_TOOL     |
             WANTS_OPENGL_OVERLAY_CALLBACK |
             WANTS_NMEA_EVENTS         |
             WANTS_PLUGIN_MESSAGING    |
@@ -226,7 +254,6 @@ bool autopilot_route_pi::DeInit(void)
         m_PreferencesDialog = NULL;
     }
 
-    // No toolbar tool is ever added; only remove one if it exists
     if (m_leftclick_tool_id != -1) {
         RemovePlugInTool(m_leftclick_tool_id);
         m_leftclick_tool_id = -1;
@@ -372,6 +399,21 @@ void autopilot_route_pi::ShowPreferencesDialog( wxWindow* parent )
     
     delete m_PreferencesDialog;
     m_PreferencesDialog = NULL;
+}
+
+int autopilot_route_pi::GetToolbarToolCount(void)
+{
+    return 1;
+}
+
+void autopilot_route_pi::OnToolbarToolCallback(int id)
+{
+    if (id != m_leftclick_tool_id)
+        return;
+    // Ignore a second click while the modal dialog is already open
+    if (m_PreferencesDialog)
+        return;
+    ShowPreferencesDialog(GetOCPNCanvasWindow());
 }
 
 bool autopilot_route_pi::RenderOverlay(wxDC &dc, PlugIn_ViewPort *vp)

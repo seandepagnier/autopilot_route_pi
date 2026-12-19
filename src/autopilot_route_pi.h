@@ -109,6 +109,9 @@ public:
     void SetColorScheme(PI_ColorScheme cs);
     void ShowPreferencesDialog( wxWindow* parent );
 
+    int GetToolbarToolCount(void);
+    void OnToolbarToolCallback(int id);
+
     bool RenderOverlay(wxDC &dc, PlugIn_ViewPort *vp);
     bool RenderGLOverlay(wxGLContext *pcontext, PlugIn_ViewPort *vp);
 

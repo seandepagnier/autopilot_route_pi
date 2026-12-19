@@ -72,9 +72,9 @@ set(LONG_DESCRIPTION "Configurable Autopilot Route following abilities.")
 
 set(VERSION_MAJOR "0")
 set(VERSION_MINOR "4")
-set(VERSION_PATCH "45")
+set(VERSION_PATCH "46")
 set(VERSION_TWEAK "0")
-set(VERSION_DATE  "18/12/2026")#DD/MM/YYYY format
+set(VERSION_DATE  "19/12/2026")#DD/MM/YYYY format
 set(OCPN_MIN_VERSION "ov58")
 
 set(OCPN_API_VERSION_MAJOR "1")
@@ -106,7 +106,7 @@ set(CLOUDSMITH_USER "opencpn")
 # set(CLOUDSMITH_USER "rick-gleason")
 
 set(XML_INFO_URL
- "https://opencpn.org/wiki/dokuwiki/doku.php?id=opencpn:opencpn_user_manual:plugins:safety:odraw1.6_pi"
+ "https://opencpn-manuals.github.io/main/autopilot_route/index.html"
 )
 set(XML_SUMMARY ${SHORT_DESCRIPTION})
 set(XML_DESCRIPTION ${LONG_DESCRIPTION})
