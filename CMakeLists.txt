@@ -72,7 +72,7 @@ set(LONG_DESCRIPTION "Configurable Autopilot Route following abilities.")
 
 set(VERSION_MAJOR "0")
 set(VERSION_MINOR "4")
-set(VERSION_PATCH "46")
+set(VERSION_PATCH "47")
 set(VERSION_TWEAK "0")
 set(VERSION_DATE  "19/12/2026")#DD/MM/YYYY format
 set(OCPN_MIN_VERSION "ov58")

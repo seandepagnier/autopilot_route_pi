@@ -67,7 +67,9 @@ void PreferencesDialog::AddTitleBar()
     if (!content)
         return;
 
-    const wxColour barBg(64, 64, 64), barFg(*wxWHITE);
+    // Light bar, dark text: wxQt may ignore a static text's foreground colour
+    // and draw it with the (dark) default, so a dark bar is unreadable.
+    const wxColour barBg(205, 205, 205), barFg(*wxBLACK);
     int pad = wxMax(4, GetCharHeight() / 3);
 
     m_titleBar = new wxPanel(this, wxID_ANY);

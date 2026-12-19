@@ -1,133 +1,44 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<!-- Created with Inkscape (http://www.inkscape.org/) -->
-
 <svg
-   width="8.4666672mm"
-   height="8.4666672mm"
-   viewBox="0 0 8.4666674 8.4666671"
+   width="32"
+   height="32"
+   viewBox="0 0 32 32"
    version="1.1"
-   id="svg5"
-   inkscape:version="1.1.1 (3bf5ae0d25, 2021-09-20)"
-   sodipodi:docname="ap_route_toggled.svg"
-   inkscape:export-filename="C:\Users\fcgle\Downloads\windvane_toggled.png"
-   inkscape:export-xdpi="97.324699"
-   inkscape:export-ydpi="97.324699"
-   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
-   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
-   xmlns:xlink="http://www.w3.org/1999/xlink"
+   id="svg2"
    xmlns="http://www.w3.org/2000/svg"
    xmlns:svg="http://www.w3.org/2000/svg">
-  <sodipodi:namedview
-     id="namedview7"
-     pagecolor="#ffffff"
-     bordercolor="#666666"
-     borderopacity="1.0"
-     inkscape:pageshadow="2"
-     inkscape:pageopacity="0.0"
-     inkscape:pagecheckerboard="0"
-     inkscape:document-units="mm"
-     showgrid="false"
-     inkscape:zoom="16"
-     inkscape:cx="14.78125"
-     inkscape:cy="16.5"
-     inkscape:window-width="1920"
-     inkscape:window-height="1122"
-     inkscape:window-x="-8"
-     inkscape:window-y="-8"
-     inkscape:window-maximized="1"
-     inkscape:current-layer="layer1"
-     inkscape:snap-global="true" />
   <defs
-     id="defs2">
-    <linearGradient
-       inkscape:collect="always"
-       id="linearGradient5488">
-      <stop
-         style="stop-color:#333333;stop-opacity:1;"
-         offset="0"
-         id="stop5484" />
-      <stop
-         style="stop-color:#333333;stop-opacity:0;"
-         offset="1"
-         id="stop5486" />
-    </linearGradient>
-    <linearGradient
-       inkscape:collect="always"
-       xlink:href="#linearGradient5488"
-       id="linearGradient5490"
-       x1="46.102947"
-       y1="75.732521"
-       x2="47.128208"
-       y2="75.600227"
-       gradientUnits="userSpaceOnUse"
-       gradientTransform="matrix(1.5610716,0,0,1.5629444,-26.37084,-42.913225)" />
-  </defs>
-  <g
-     inkscape:label="Layer 1"
-     inkscape:groupmode="layer"
-     id="layer1"
-     transform="translate(-43.589405,-69.638832)"
-     style="opacity:1">
-    <rect
-       style="display:inline;opacity:0;fill-opacity:0.849398;stroke:#f7f7f7;stroke-width:0.0570597;stroke-opacity:1"
-       id="rect34654"
-       width="8.3404169"
-       height="8.3504229"
-       x="43.687183"
-       y="69.667358"
-       ry="0.00089836697"
-       inkscape:export-filename="C:\Users\fcgle\source\autopilot_route_update\data\ap_route_panel.png"
-       inkscape:export-xdpi="97.324699"
-       inkscape:export-ydpi="97.324699"
-       inkscape:label="boundary-transparent" />
-    <text
-       xml:space="preserve"
-       style="font-style:normal;font-variant:normal;font-weight:bold;font-stretch:normal;font-size:3.50103px;line-height:1.25;font-family:sans-serif;-inkscape-font-specification:'sans-serif, Bold';font-variant-ligatures:normal;font-variant-caps:normal;font-variant-numeric:normal;font-variant-east-asian:normal;display:inline;fill:#e6e6e6;fill-opacity:1;stroke:#e7e7e7;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1"
-       x="44.309692"
-       y="72.970657"
-       id="text12072"
-       transform="scale(0.99603004,1.0039858)"
-       inkscape:export-filename="C:\Users\fcgle\source\autopilot_route_update\data\ap_route_panel.png"
-       inkscape:export-xdpi="97.324699"
-       inkscape:export-ydpi="97.324699"
-       inkscape:label="AP text"><tspan
-         sodipodi:role="line"
-         id="tspan12070"
-         style="font-style:normal;font-variant:normal;font-weight:bold;font-stretch:normal;font-size:3.50103px;font-family:sans-serif;-inkscape-font-specification:'sans-serif, Bold';font-variant-ligatures:normal;font-variant-caps:normal;font-variant-numeric:normal;font-variant-east-asian:normal;fill:#e6e6e6;stroke:#e7e7e7;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1"
-         x="44.309692"
-         y="72.970657">RTE</tspan></text>
-    <text
-       xml:space="preserve"
-       style="font-style:normal;font-variant:normal;font-weight:bold;font-stretch:normal;font-size:2.57087px;line-height:1.25;font-family:sans-serif;-inkscape-font-specification:'sans-serif, Bold';font-variant-ligatures:normal;font-variant-caps:normal;font-variant-numeric:normal;font-variant-east-asian:normal;display:inline;fill:#e6e6e6;fill-opacity:1;stroke:#e7e7e7;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1"
-       x="51.826401"
-       y="72.056053"
-       id="text27358"
-       transform="scale(0.92858469,1.0769077)"
-       inkscape:export-filename="C:\Users\fcgle\source\autopilot_route_update\data\ap_route_panel.png"
-       inkscape:export-xdpi="97.324699"
-       inkscape:export-ydpi="97.324699"
-       inkscape:label="RTE text"><tspan
-         sodipodi:role="line"
-         id="tspan27356"
-         style="font-style:normal;font-variant:normal;font-weight:bold;font-stretch:normal;font-size:2.57087px;font-family:sans-serif;-inkscape-font-specification:'sans-serif, Bold';font-variant-ligatures:normal;font-variant-caps:normal;font-variant-numeric:normal;font-variant-east-asian:normal;fill:#e6e6e6;stroke:#e7e7e7;stroke-width:0;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1"
-         x="51.826401"
-         y="72.056053">AP</tspan></text>
-    <ellipse
-       style="opacity:1;fill:url(#linearGradient5490);fill-opacity:1;stroke-width:1.56201"
-       id="path5092"
-       cx="46.257431"
-       cy="75.245728"
-       rx="0.94223273"
-       ry="0.94336307"
-       inkscape:export-filename="C:\Users\fcgle\source\autopilot_route_update\data\ap_route_panel.png"
-       inkscape:export-xdpi="97.324699"
-       inkscape:export-ydpi="97.324699" />
-    <path
-       style="fill:none;stroke:#000000;stroke-width:0.286908px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1"
-       d="M 45.880241,75.574916 43.69619,78.009637 Z"
-       id="path5714"
-       inkscape:export-filename="C:\Users\fcgle\source\autopilot_route_update\data\ap_route_panel.png"
-       inkscape:export-xdpi="97.324699"
-       inkscape:export-ydpi="97.324699" />
-  </g>
+     id="defs2" />
+  <rect
+     x="0.5"
+     y="0.5"
+     width="31"
+     height="31"
+     rx="4"
+     ry="4"
+     fill="#0057b8"
+     id="rect1" />
+  <path
+     d="M 4.4155273,14 V 5.0522461 h 3.8024903 q 1.4343262,0 2.0812984,0.2441406 0.653077,0.2380371 1.043702,0.8544922 0.390625,0.6164551 0.390625,1.4099121 0,1.0070801 -0.592041,1.6662598 -0.592041,0.6530762 -1.77002,0.8239742 0.5859375,0.341797 0.964356,0.750733 0.384521,0.408935 1.031494,1.452637 L 12.459961,14 H 10.299316 L 8.9931641,12.052979 Q 8.2973633,11.009277 8.0410156,10.740723 7.784668,10.466064 7.4978027,10.368408 7.2109375,10.264648 6.5883789,10.264648 H 6.222168 V 14 Z M 6.222168,8.8364258 h 1.3366699 q 1.3000488,0 1.6235351,-0.1098633 0.3234864,-0.1098633 0.5065918,-0.378418 0.1831055,-0.2685547 0.1831055,-0.6713867 0,-0.4516601 -0.2441406,-0.7263183 Q 9.3898926,6.6696777 8.9504395,6.5964355 8.7307129,6.565918 7.6320801,6.565918 H 6.222168 Z M 15.450684,14 V 6.565918 h -2.65503 V 5.0522461 H 19.90625 V 6.565918 H 17.257324 V 14 Z m 5.621337,0 V 5.0522461 h 6.634522 V 6.565918 h -4.827881 v 1.9836425 h 4.492188 v 1.5075685 h -4.492188 v 2.435303 h 4.998779 V 14 Z"
+     id="text1"
+     style="font-weight:bold;font-size:12.5px;font-family:Arial, sans-serif;text-anchor:middle;fill:#ffffff"
+     aria-label="RTE" />
+  <path
+     d="M 4.5 28 L 10 21"
+     stroke="#ffffff"
+     stroke-width="1.6"
+     stroke-linecap="round"
+     fill="none"
+     id="path1" />
+  <circle
+     cx="10.5"
+     cy="20.5"
+     r="2"
+     fill="#ffffff"
+     id="circle1" />
+  <path
+     d="m 21.760498,28 h -1.729492 l -0.6875,-1.788574 H 16.196045 L 15.546143,28 h -1.686524 l 3.066895,-7.874023 h 1.681152 z m -2.927246,-3.115234 -1.084961,-2.921875 -1.063477,2.921875 z M 22.60376,28 v -7.874023 h 2.551269 q 1.450196,0 1.890625,0.118164 0.676758,0.177246 1.133301,0.773437 0.456543,0.59082 0.456543,1.530762 0,0.725097 -0.263184,1.219238 -0.263183,0.494141 -0.671386,0.778809 -0.402832,0.279297 -0.821778,0.370605 -0.569336,0.112793 -1.648925,0.112793 H 24.193604 V 28 Z m 1.589844,-6.541992 v 2.234375 h 0.870117 q 0.939941,0 1.256836,-0.123535 0.316894,-0.123536 0.49414,-0.386719 0.182617,-0.263184 0.182617,-0.612305 0,-0.429687 -0.252441,-0.708984 -0.252441,-0.279297 -0.63916,-0.349121 -0.284668,-0.05371 -1.144043,-0.05371 z"
+     id="text2"
+     style="font-weight:bold;font-size:11px;font-family:Arial, sans-serif;text-anchor:middle;fill:#ffffff"
+     aria-label="AP" />
 </svg>

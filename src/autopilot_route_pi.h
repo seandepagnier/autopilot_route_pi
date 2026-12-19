@@ -116,6 +116,8 @@ public:
     bool RenderGLOverlay(wxGLContext *pcontext, PlugIn_ViewPort *vp);
 
     void ShowConsoleCanvas();
+    void HideConsoleCanvas();
+    bool IsConsoleShown();
     void ShowPreferences();
 
     PlugIn_Position_Fix_Ex &LastFix() { return m_lastfix; }

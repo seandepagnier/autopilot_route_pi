@@ -203,7 +203,9 @@ int autopilot_route_pi::Init(void)
     PlugInHandleAutopilotRoute(true);
     m_Timer.Bind(wxEVT_TIMER, &autopilot_route_pi::OnTimer, this);
 
-    // Toolbar button: opens the preferences dialog. Use the SVG icons from
+    // Toolbar button: shows / hides the Active Route console. Preferences
+    // stay in the plugin manager and the console's right-click menu.
+    // Use the SVG icons from
     // the installed data dir, and fall back to the embedded bitmap.
     wxString shareLocn = GetPluginDataDir("autopilot_route_pi");
     wxString svgNormal, svgToggled;
@@ -221,12 +223,12 @@ int autopilot_route_pi::Init(void)
             svgToggled = svgNormal;
         m_leftclick_tool_id = InsertPlugInToolSVG(
             _("Autopilot Route"), svgNormal, svgNormal, svgToggled,
-            wxITEM_NORMAL, _("Autopilot Route"), "", NULL, -1, 0, this);
+            wxITEM_CHECK, _("Autopilot Route console"), "", NULL, -1, 0, this);
     } else if (_img_autopilot_route && _img_autopilot_route->IsOk()) {
         wxLogMessage("autopilot_route_pi: toolbar SVG not found at %s, using built-in icon", svgNormal);
         m_leftclick_tool_id = InsertPlugInTool(
             "", _img_autopilot_route, _img_autopilot_route,
-            wxITEM_NORMAL, _("Autopilot Route"), "", NULL, -1, 0, this);
+            wxITEM_CHECK, _("Autopilot Route console"), "", NULL, -1, 0, this);
     }
 
     // Only request the callbacks that are actually used. Unused AIS/NMEA
@@ -410,10 +412,37 @@ void autopilot_route_pi::OnToolbarToolCallback(int id)
 {
     if (id != m_leftclick_tool_id)
         return;
-    // Ignore a second click while the modal dialog is already open
-    if (m_PreferencesDialog)
-        return;
-    ShowPreferencesDialog(GetOCPNCanvasWindow());
+    if (IsConsoleShown())
+        HideConsoleCanvas();
+    else
+        ShowConsoleCanvas();
+}
+
+bool autopilot_route_pi::IsConsoleShown()
+{
+    if (!m_ConsoleCanvas)
+        return false;
+    wxAuiManager *pauimgr = GetFrameAuiManager();
+    if (!pauimgr)
+        return false;
+    wxAuiPaneInfo &pane = pauimgr->GetPane(m_ConsoleCanvas);
+    return pane.IsOk() && pane.IsShown();
+}
+
+void autopilot_route_pi::HideConsoleCanvas()
+{
+    if (m_ConsoleCanvas && GetFrameAuiManager()) {
+        wxAuiPaneInfo &pane = GetFrameAuiManager()->GetPane(m_ConsoleCanvas);
+        if (pane.IsOk()) {
+#ifndef __OCPN__ANDROID__
+            pane.Float();
+#endif
+            pane.Show(false);
+            GetFrameAuiManager()->Update();
+        }
+    }
+    if (m_leftclick_tool_id != -1)
+        SetToolbarItemState(m_leftclick_tool_id, false);
 }
 
 bool autopilot_route_pi::RenderOverlay(wxDC &dc, PlugIn_ViewPort *vp)
@@ -494,6 +523,8 @@ void autopilot_route_pi::ShowConsoleCanvas()
     pane.FloatingSize(sz);
     pauimgr->Update();
 #endif
+    if (m_leftclick_tool_id != -1)
+        SetToolbarItemState(m_leftclick_tool_id, true);
 }
 
 void autopilot_route_pi::ShowPreferences()
@@ -697,16 +728,7 @@ void autopilot_route_pi::SetPluginMessage(wxString &message_id, wxString &messag
         m_Timer.Stop();
         m_active_guid = "";
         m_active_request_guid = "";
-        if( m_ConsoleCanvas && GetFrameAuiManager() ) {
-            wxAuiPaneInfo &pane = GetFrameAuiManager()->GetPane(m_ConsoleCanvas);
-            if (pane.IsOk()) {
-#ifndef __OCPN__ANDROID__
-                pane.Float();
-#endif
-                pane.Show(false);
-                GetFrameAuiManager()->Update();
-            }
-        }
+        HideConsoleCanvas();
     } else if(message_id == "OCPN_ROUTE_RESPONSE") {
         if(!ParseMessage( message_body, root ))
             return;
